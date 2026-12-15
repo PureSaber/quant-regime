@@ -1,5 +1,13 @@
 # quant-regime
 
+## 从市场状态到择时输入
+
+在仓库根目录按 Commands 运行单指数示例，复现 Windows 锁定环境见 [ENVIRONMENT.md](ENVIRONMENT.md)。默认输入是 tests/fixtures/index_series.csv，示例输出 state/regime.json 对应 2025-04-28，状态 risk_on，position_scale 为 1.0。默认参数至少需要 80 个有效观测。出现 insufficient history 时先检查日期、缺口和窗口长度。
+
+多资产示例运行 `quant-regime detect-multi --config configs/cross_asset.yaml --out state/multi.json`。两条腿复用同一测试文件，仅用于检查接口。
+
+**Quant Studio**　通过择时方案读取已生成的文件。regime.snapshot 指向含数值 position_scale 的 JSON。历史回测请逐日用当时已知数据计算，再将含 date、position_scale 两列的 CSV 传给 regime.history。日期必须唯一，系数在 0 到 1 之间。两个参数选一个，不能把最新快照填回过去。
+
 Frozen train/test state performance, switching costs, stability and macro vintage
 linkage are available in [`quant_regime.evaluation`](docs/EVALUATION.md).
 Run `python examples/evaluate_states.py` for the explicitly synthetic example.
