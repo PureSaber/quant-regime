@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -33,6 +35,10 @@ def detect_cross_asset(inputs: list[dict], rules: dict) -> CrossAssetRegime:
     if not inputs:
         raise ValueError("inputs list is empty")
 
+    rules = dict(rules)
+    max_age = rules.pop("max_age_days", 0)
+    if type(max_age) is not int or max_age < 0:
+        raise ValueError("invalid max_age_days")
     asset_class_weights = rules.get("asset_class_weights") or {}
     default_weight = float(rules.get("default_weight", 1.0))
     legs: dict[str, dict] = {}
@@ -55,7 +61,10 @@ def detect_cross_asset(inputs: list[dict], rules: dict) -> CrossAssetRegime:
             },
         )
         weight = float(asset_class_weights.get(entry.get("asset_class", name), default_weight))
+        if name in legs or not math.isfinite(weight) or weight <= 0:
+            raise ValueError("duplicate leg or invalid weight")
         legs[name] = {
+            "as_of": result.as_of,
             "regime": result.regime.value,
             "position_scale": result.position_scale,
             "weight": weight,
@@ -66,7 +75,9 @@ def detect_cross_asset(inputs: list[dict], rules: dict) -> CrossAssetRegime:
         regimes.append(result.regime)
         as_ofs.append(result.as_of)
 
-    total_w = sum(weights) or 1.0
+    if (date.fromisoformat(max(as_ofs)) - date.fromisoformat(min(as_ofs))).days > max_age:
+        raise ValueError("stale cross-asset leg")
+    total_w = sum(weights)
     combined_scale = sum(weighted_scales) / total_w
 
     if RegimeLabel.HIGH_VOL in regimes:
