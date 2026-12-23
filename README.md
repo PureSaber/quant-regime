@@ -1,5 +1,9 @@
 # quant-regime
 
+[极端行情、七维预警、轮动验证与前瞻记账](docs/EXTREME_RESEARCH.md)
+
+[日频历史、极端事件、HMM 与变点预测、跨仓条件研究](docs/STATE_RESEARCH.md) · 运行 `quant-regime history --config configs/hs300.yaml --out state/hs-study`。默认示例仍使用合成数据。
+
 ## 从市场状态到择时输入
 
 在仓库根目录按 Commands 运行单指数示例，复现 Windows 锁定环境见 [ENVIRONMENT.md](ENVIRONMENT.md)。默认输入是 tests/fixtures/index_series.csv，示例输出 state/regime.json 对应 2025-04-28，状态 risk_on，position_scale 为 1.0。默认参数至少需要 80 个有效观测。出现 insufficient history 时先检查日期、缺口和窗口长度。

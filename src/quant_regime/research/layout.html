@@ -1,0 +1,73 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>极端行情 · 事件回放</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4f2;color:#132f38;margin:0;font:15px/1.6 "Microsoft YaHei",sans-serif}main{max-width:1060px;margin:auto;padding:28px 20px}h1,h2,p{margin:0}h2{font-size:19px}h1{font-size:30px;letter-spacing:1px}small,p{color:#506775;font-size:14px}
+section{background:white;border:1px solid #dce4e1;border-radius:12px;padding:20px;margin-top:16px}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}label{display:grid;gap:4px;flex:auto;font-size:13px;color:#546b70}select,button{font:inherit;font-size:14px;background:#f9fbfa;border:1px solid #c6d4d2;padding:8px;border-radius:7px;color:#173744;cursor:pointer}button:hover,button.on{background:#0f635e;color:white}b{display:block;font-size:23px;line-height:1.5;color:#0b615a}article{flex:1;min-width:145px;border-left:3px solid #cdded8;padding-left:12px;font-size:13px;color:#506775}.stats{margin:18px 0 10px}.badge{font-size:13px;color:#0e7167;letter-spacing:1px;font-weight:bold}svg{width:100%;display:block;margin:4px 0}svg text{font:13px "Microsoft YaHei";fill:#4b656d}.muted{color:#58717b;font-size:13px;margin-top:12px}.push{margin-left:auto}#comments{background:#f1f6f5;padding:12px;border-radius:6px}footer{padding:15px 5px;color:#435b62;font-size:13px}#actual{color:#9f4627;font-weight:bold;margin-top:8px} @media(max-width:620px){section{padding:13px}main{padding:15px 10px}svg text{font-size:17px}h1{font-size:25px}label{max-width:100%}}
+</style>
+<main>
+<div class="badge">市场状态研究　 /　 808 次急跌</div>
+<h1>从急跌到修复</h1>
+<p>按市场与品种查看历史分组，再切换观察时点，比较模型当时的判断和后续路径。</p>
+<section>
+<div class="row">
+<label>市场<select id="market"><option value="crypto4h">加密 · 4 小时</option><option value="commodity">上期所 · 日线</option><option value="equity">A 股指数 · 日线</option><option value="crypto">加密 · 日线</option><option value="sep4h">加密 · 2026 年 9 月复核</option></select></label>
+<label>标的<select id="asset"></select></label>
+<label>事件条件<select id="signal"></select></label>
+</div><div id="stats" class="row stats"></div>
+<p id="comments"></p><div class="muted" id="desc"></div>
+</section>
+<section>
+<div class="row"><h2>单次事件回放</h2><select class="push" id="event"></select><button id="prev">上一条</button><button id="next">下一条</button></div>
+<div class="row" style="margin:15px 0"><button data-k="0">急跌收盘</button><button data-k="1">再观察 1 根</button><button data-k="2">再观察 2 根</button><span id="stage"></span><label class="push" style="display:block;flex:none"><input id="reveal" type="checkbox" checked> 显示后续路径</label></div>
+<div class="row" id="forecast"></div>
+<svg id="chart" role="img" aria-label="急跌前一根至之后五根的标准化收盘路径" viewBox="0 0 880 300"></svg>
+<p id="actual"></p><p class="muted">图中 0 是急跌收盘价，纵轴以事前 20 根收益标准差为单位。实线为当时已知走势，橙色虚线为事后收盘。预测从当前观察价重新计算，覆盖接下来 3 根。明显回撤指其中任一收盘较观察价低至少 1.5 倍事前波动率，期末上涨与期间回撤可以同时发生。</p>
+</section>
+<footer>上方分组使用完整历史，不能视作实时预测。下方概率来自仅用过去完整事件训练的季度模型。按品种去重，同日事件可相关。加密日期是 UTC 起始时刻，收盘后才可使用。商品是按同合约收益串联的价格序列。所有数值仅用于历史研究。</footer>
+</main>
+<script>
+const data=/*RECORDS*/;
+const $=id=>document.getElementById(id), pc=v=>(100*v).toFixed(1)+'%', mean=(a,f)=>a.reduce((s,x)=>s+Number(f(x)),0)/a.length, opt=(v,t)=>'<option value="'+v+'">'+t+'</option>', tile=(a,b)=>'<article>'+a+'<b>'+b+'</b></article>';
+const phases={shock:'急跌当期',full:'完全收复',half:'收复一半以上，未完全收复',partial:'小幅反弹，不足一半',below:'未反弹，续跌不足 1σ',slide:'续跌至少 1σ'}, side={up:'先反弹',down:'先续跌',neither:'未触及',tied:'同小时触及，顺序不明'};
+const flags={all:['全部急跌',x=>true],trend:['趋势破位',x=>x.trend_break],pressure:['仅压力线索，未趋势破位',x=>x.unwind&&!x.trend_break],thin:['相对成交量偏低的大振幅',x=>x.thin],fast:['下一根完全收复',x=>x.s1=='full'],slide:['下一根续跌至少 1σ',x=>x.s1=='slide'],diff:['收盘先反弹，小时先续跌',x=>x.first=='up'&&x.hour_first=='down'],deep:['急跌至少 2σ',x=>x.shock<=-2]};
+let group=[],k=0;
+function market(){
+ const a=data.filter(x=>x.market==$('market').value);
+ $('asset').innerHTML=opt('all','全部标的')+[...new Set(a.map(x=>x.asset))].sort().map(v=>opt(v,v.toUpperCase())).join('');
+ asset()
+}
+function asset(){
+ const a=data.filter(x=>x.market==$('market').value&&($('asset').value=='all'||$('asset').value==x.asset));
+ $('signal').innerHTML=Object.entries(flags).filter(([v,[t,f]])=>a.some(f)).map(([v,[t,f]])=>opt(v,t)).join('');
+ update()
+}
+function update(){
+ group=data.filter(x=>x.market==$('market').value&&($('asset').value=='all'||$('asset').value==x.asset)&&flags[$('signal').value][1](x));
+ const n=group.length, frac=f=>pc(mean(group,f)), long=group.filter(x=>x.touch20!=='');
+ $('stats').innerHTML=tile('事件数 / 不同日期',n+' / '+new Set(group.map(x=>x.start.slice(0,10))).size)+tile('先反弹 · 收盘',frac(x=>x.first=='up'))+tile('先续跌 · 收盘',frac(x=>x.first=='down'))+tile('第 5 根收涨',frac(x=>x.r5>0));
+ $('comments').textContent=(group[0].hour_first?'按小时高低价看，先反弹 '+frac(x=>x.hour_first=='up')+'，先续跌 '+frac(x=>x.hour_first=='down')+'，同小时双触 '+frac(x=>x.hour_first=='tied')+'。':'')+(long.length?'在 '+long.length+' 次拥有完整 20 根后续行情的事件中，'+pc(mean(long,x=>x.touch20))+' 曾收复跌幅，'+pc(mean(long,x=>x.hold20))+' 在第 20 根仍达到跌前价。':'');
+ $('desc').textContent='先后顺序按急跌之后 5 根内首次触及 ±1σ 判断。趋势破位指此前 20 根下跌且本根创 20 根收盘新低。'+(group[0].market=='commodity'?'压力线索指放量且持仓变化偏低。':group[0].market=='equity'?'指数只有收盘价。':'压力线索指放量、永续深贴水且主动卖出占优。')+'含后续信息的筛选只用于复盘。';
+ $('event').innerHTML=group.map((x,i)=>opt(i,x.asset.toUpperCase()+' · '+x.start.slice(0,x.market.endsWith('4h')?16:10))).join(''); plot()
+}
+function plot(){
+ const x=group[+$('event').value],show=$('reveal').checked;
+ document.querySelectorAll('[data-k]').forEach(b=>b.className=Number(b.dataset.k)==k?'on':'');
+ $('stage').textContent=phases[x['s'+k]];
+ $('forecast').innerHTML=tile('急跌幅度',(x.shock).toFixed(2)+'σ')+tile('未来 3 根期末上涨概率',pc(x['u'+k]))+tile('未来 3 根明显回撤概率',pc(x['r'+k]));
+ const vals=Array.from({length:show?7:k+2},(_,i)=>x['v'+(i-1)]), hi=Math.ceil(Math.max(1,...vals)),lo=Math.floor(Math.min(-1,...vals)),X=i=>66+i*117,Y=v=>240-210*(v-lo)/(hi-lo);
+ let html='';
+ for (const v of new Set([lo,-1,0,1,hi])){
+ html+='<path d="M55 '+Y(v)+' H823" stroke="'+(v==0?'#62777e':'#d4dfdc')+'" stroke-dasharray="5 4"/><text x="46" y="'+(Y(v)+5)+'" text-anchor="end">'+v+'σ</text>'}
+ html+='<line x1="55" x2="823" y1="'+Y(vals[0])+'" y2="'+Y(vals[0])+'" stroke="#87acaa"/><text x="823" y="'+(Y(vals[0])-7)+'" text-anchor="end">跌前价</text>';
+ for(let i=0;i<7;i++){html+='<text x="'+X(i)+'" y="275" text-anchor="middle">'+(i==0?'跌前':i==1?'急跌':'+'+(i-1))+'</text>'}
+ vals.forEach((v,i)=>{const color=i>k+1?'#b35227':'#067269';
+ if(i)html+='<path d="M'+X(i-1)+' '+Y(vals[i-1])+' L'+X(i)+' '+Y(v)+'" stroke="'+color+'" stroke-width="3" '+(i>k+1?'stroke-dasharray="7 5"':'')+'/>';
+ html+='<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="'+(i==k+1?7:4)+'" fill="'+color+'"><title>相对急跌收盘 '+pc(v*x.scale)+'</title></circle>'});
+ $('chart').innerHTML=html;
+ $('actual').textContent=show?'收盘判断为'+side[x.first]+(x.hour_first?'，小时判断为'+side[x.hour_first]:'')+'。从观察时点到第 5 根的实际涨跌为 '+pc((1+x.r5)/(1+x['v'+k]*x.scale)-1)+'。':'后续路径已隐藏。';
+}
+$('market').onchange=market;$('asset').onchange=asset;$('signal').onchange=update;$('event').onchange=plot;$('reveal').onchange=plot;
+for(const [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{$('event').value=(+$('event').value+n+group.length)%group.length;plot()};
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{k=+b.dataset.k;plot()});
+market();
+</script></html>
