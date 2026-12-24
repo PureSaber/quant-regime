@@ -19,6 +19,9 @@ def main(argv: list[str] | None = None) -> None:
     multi = sub.add_parser("detect-multi", help="Cross-asset regime detection")
     multi.add_argument("--config", required=True)
     multi.add_argument("--out", required=True)
+    hist = sub.add_parser("history", help="Export causal daily states and separate event outcomes")
+    hist.add_argument("--config", required=True)
+    hist.add_argument("--out", required=True)
     args = parser.parse_args(argv)
 
     if args.command == "detect-multi":
@@ -50,6 +53,16 @@ def main(argv: list[str] | None = None) -> None:
         date_col=str(input_cfg.get("date_col", "date")),
         value_col=str(input_cfg.get("value_col", "close")),
     )
+    if args.command == "history":
+        from quant_regime.events import export_history
+
+        export_history(
+            series,
+            rules_cfg,
+            str(input_cfg.get("market", input_cfg.get("value_col", "close"))),
+            Path(args.out),
+        )
+        return
     result = detect_regime(series, **rules_cfg)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
