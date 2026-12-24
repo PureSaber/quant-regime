@@ -23,7 +23,7 @@ quant-data-kit @ git+https://github.com/PureSaber/quant-data-kit.git@271a65ee383
 referencing==0.37.0
 rpds-py==0.30.0
 ruff==0.16.10
-setuptools==84.0.0
+setuptools==84.2.1
 six==1.17.0
 typing_extensions==4.16.0
 tzdata==2026.5
