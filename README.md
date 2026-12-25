@@ -2,15 +2,24 @@
 
 [极端行情、七维预警、轮动验证与前瞻记账](docs/EXTREME_RESEARCH.md)
 
-[日频历史、极端事件、HMM 与变点预测、跨仓条件研究](docs/STATE_RESEARCH.md) · 运行 `quant-regime history --config configs/hs300.yaml --out state/hs-study`。默认示例仍使用合成数据。
+[日频历史、极端事件、HMM 与变点预测、跨仓条件研究](docs/STATE_RESEARCH.md)
 
 ## 从市场状态到择时输入
 
-在仓库根目录按 Commands 运行单指数示例，复现 Windows 锁定环境见 [ENVIRONMENT.md](ENVIRONMENT.md)。默认输入是 tests/fixtures/index_series.csv，示例输出 state/regime.json 对应 2025-04-28，状态 risk_on，position_scale 为 1.0。默认参数至少需要 80 个有效观测。出现 insufficient history 时先检查日期、缺口和窗口长度。
+`quant-regime` 根据市场状态给出 0 到 1 之间的仓位系数 `position_scale`。在 Quant Studio 或 `quant-timing` 的择时配置中，将 `regime.combine` 设为 `cap`，用该系数限制模型仓位。按研究目的选择一种输入。
 
-多资产示例运行 `quant-regime detect-multi --config configs/cross_asset.yaml --out state/multi.json`。两条腿复用同一测试文件，仅用于检查接口。
+| 研究目的 | 生成方式 | 择时配置 |
+| --- | --- | --- |
+| 限制最新目标仓位 | `quant-regime detect --config configs/default.yaml --out state/regime.json` | `regime.snapshot` 指向 `state/regime.json`，读取 `as_of` 和 `position_scale` |
+| 逐日回测仓位上限 | `quant-regime history --config configs/hs300.yaml --out state/hs-study` | `regime.history` 指向 `state/hs-study/history.csv`，按 `date` 读取 `position_scale` |
 
-**Quant Studio**　通过择时方案读取已生成的文件。regime.snapshot 指向含数值 position_scale 的 JSON。历史回测请逐日用当时已知数据计算，再将含 date、position_scale 两列的 CSV 传给 regime.history。日期必须唯一，系数在 0 到 1 之间。两个参数选一个，不能把最新快照填回过去。
+在本仓根目录运行上表命令。`detect` 默认读取合成样例 `tests/fixtures/index_series.csv`，至少需要 80 条有效观测。样例最后一天为 2025-04-28，状态为 `risk_on`，仓位系数为 1.0。
+
+`history` 的沪深 300 配置读取相邻仓的公开快照 `quant-timing/data/public/indices.csv`。预热结束后，每个交易日输出一行，保留观测日期 `observation_at` 和可用日期 `available_at`。
+
+多资产示例运行 `quant-regime detect-multi --config configs/cross_asset.yaml --out state/multi.json`。两个资产共用同一份合成样例。
+
+Windows 环境配置见 [ENVIRONMENT.md](ENVIRONMENT.md)。
 
 Frozen train/test state performance, switching costs, stability and macro vintage
 linkage are available in [`quant_regime.evaluation`](docs/EVALUATION.md).
@@ -22,7 +31,7 @@ Run `python examples/macro_asset_linkage.py NEW_OUTPUT` for the independent synt
 
 Rule-based market regime detector for research, backtesting, and paper-trading workflows (`risk_on` / `risk_off` / `high_vol`).
 
-The detector consumes configured market features and emits deterministic regime state plus a position-scaling recommendation. It is not a price forecaster, exchange-grade risk system, live broker adapter, or order-routing component.
+The detector maps configured market features to a regime and a position scale.
 
 ## Commands
 
@@ -34,10 +43,10 @@ pytest -q
 
 ## Output
 
-JSON with `regime`, `position_scale`, and diagnostic `signals`.
+`detect` writes a JSON snapshot with `as_of`, `regime`, `position_scale` and diagnostic `signals`.
 
 The detector requires at least `max(vol_window + vol_lookback, return_window + 1)`
 usable observations. Insufficient history raises an error and does not emit a normal regime or
 position scale; `detect-multi` applies the same requirement to every leg.
 
-Downstream systems must treat the output as research metadata. Any portfolio or paper-trading consumer remains responsible for its own validation and risk gates; this repository never sends real orders.
+Portfolio and paper-trading systems validate the dated output and apply their own risk rules.
